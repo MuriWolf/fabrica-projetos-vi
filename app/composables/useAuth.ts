@@ -1,11 +1,12 @@
 import usersData from '~/mocks/users.json'
 import { onlyDigits } from '~/utils/cpf'
+import { normalizeRole, type UserRole } from '~/utils/roles'
 
 export interface AuthUser {
   id: string
   email: string
   cpf: string
-  role: string
+  role: UserRole
 }
 
 interface MockUser {
@@ -13,11 +14,12 @@ interface MockUser {
   email: string
   password: string
   cpf: string
-  role: string
+  role: UserRole
 }
 
 interface LoginResponse {
   token: string
+  role?: string
 }
 
 const SESSION_MAX_AGE = 60 * 60 * 8 // 8 hours
@@ -38,7 +40,8 @@ function normalizeUser(value: AuthUser | null | undefined): AuthUser | null {
     id: value.id,
     email: value.email,
     cpf: onlyDigits(value.cpf),
-    role: value.role
+    // Legacy sessions stored "Regular" before roles were introduced.
+    role: normalizeRole(value.role)
   }
 }
 
@@ -98,6 +101,10 @@ export function useAuth() {
 
   const isAuthenticated = computed(() => !!token.value)
   const isAdmin = computed(() => user.value?.role === 'Admin')
+  // Managers can run administrative operations restricted to them (alert generation).
+  const isManager = computed(
+    () => user.value?.role === 'Admin' || user.value?.role === 'Manager'
+  )
 
   function setSession(newToken: string, newUser: AuthUser) {
     const normalizedUser = normalizeUser(newUser)
@@ -112,11 +119,13 @@ export function useAuth() {
     isLoading.value = true
 
     try {
+      const normalizedEmail = email.trim().toLowerCase()
+
       if (config.public.useMocks) {
         await delay(500)
 
         const found = mockUsers.value.find(
-          user => user.email.toLowerCase() === email.toLowerCase()
+          user => user.email.toLowerCase() === normalizedEmail
         )
 
         if (!found || found.password !== password) {
@@ -127,7 +136,7 @@ export function useAuth() {
           id: found.id,
           email: found.email,
           cpf: onlyDigits(found.cpf),
-          role: found.role
+          role: normalizeRole(found.role)
         }
 
         setSession(generateMockToken(found), mockUser)
@@ -136,17 +145,24 @@ export function useAuth() {
 
       const response = await $fetch<LoginResponse>(`${config.public.apiBaseUrl}/api/auth/login`, {
         method: 'POST',
-        body: { email, password },
+        body: { email: normalizedEmail, password },
         headers: { 'Content-Type': 'application/json' }
       })
 
-      // The backend currently returns only the token; fetch the user separately.
-      type RemoteUser = { id: string; email: string; cpf?: string; Cpf?: string }
+      // The login response already carries the role; the user lookup fills in id/cpf.
+      type RemoteUser = {
+        id: string
+        email: string
+        cpf?: string
+        Cpf?: string
+        role?: string
+        Role?: string
+      }
       let remoteUser: RemoteUser | null = null
 
       try {
         remoteUser = await $fetch<RemoteUser>(
-          `${config.public.apiBaseUrl}/api/users/email/${encodeURIComponent(email)}`,
+          `${config.public.apiBaseUrl}/api/users/email/${encodeURIComponent(normalizedEmail)}`,
           { headers: { Authorization: `Bearer ${response.token}` } }
         )
       } catch {
@@ -155,11 +171,11 @@ export function useAuth() {
 
       const authenticatedUser: AuthUser = {
         id: remoteUser?.id || '',
-        email: remoteUser?.email || email,
+        email: remoteUser?.email || normalizedEmail,
         // Accept both camelCase and PascalCase while the backend contract settles.
         cpf: onlyDigits(remoteUser?.cpf || remoteUser?.Cpf),
-        // Roles do not exist in the backend yet.
-        role: 'Regular'
+        // Prefer the user record, then the login response, then Operator.
+        role: normalizeRole(remoteUser?.role || remoteUser?.Role || response.role)
       }
 
       setSession(response.token, authenticatedUser)
@@ -175,14 +191,14 @@ export function useAuth() {
     isLoading.value = true
 
     try {
-      const normalizedEmail = email.trim()
+      const normalizedEmail = email.trim().toLowerCase()
       const normalizedCpf = onlyDigits(cpf)
 
       if (config.public.useMocks) {
         await delay(600)
 
         const alreadyExists = mockUsers.value.some(
-          user => user.email.toLowerCase() === normalizedEmail.toLowerCase()
+          user => user.email.toLowerCase() === normalizedEmail
         )
 
         if (alreadyExists) {
@@ -194,7 +210,8 @@ export function useAuth() {
           email: normalizedEmail,
           password,
           cpf: normalizedCpf,
-          role: 'Regular'
+          // Self-registered accounts are Operators, matching the backend default.
+          role: 'Operator'
         }
 
         mockUsers.value.push(newUser)
@@ -266,6 +283,7 @@ export function useAuth() {
     user,
     isAuthenticated,
     isAdmin,
+    isManager,
     isLoading,
     login,
     register,

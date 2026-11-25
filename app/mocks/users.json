@@ -5,14 +5,14 @@
       "email": "aluno@ages.edu.br",
       "password": "123456",
       "cpf": "52998224725",
-      "role": "Regular"
+      "role": "Operator"
     },
     {
       "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
       "email": "professor@ages.edu.br",
       "password": "abcd1234",
       "cpf": "11144477735",
-      "role": "Regular"
+      "role": "Operator"
     },
     {
       "id": "c3d4e5f6-a7b8-9012-cdef-123456789012",

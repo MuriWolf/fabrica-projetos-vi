@@ -79,7 +79,7 @@
                     {{ auth.user.value?.email || "Usuário" }}
                   </p>
                   <p class="text-sm text-gray-500 truncate">
-                    {{ auth.user.value?.role }}
+                    {{ roleLabel(auth.user.value?.role) }}
                   </p>
                 </div>
               </div>
@@ -186,7 +186,7 @@
                   {{ auth.user.value?.email || "Usuário" }}
                 </p>
                 <p class="text-xs text-gray-500 truncate">
-                  {{ auth.user.value?.role }}
+                  {{ roleLabel(auth.user.value?.role) }}
                 </p>
               </div>
 
@@ -263,6 +263,8 @@
 </template>
 
 <script setup lang="ts">
+import { roleLabel } from '~/utils/roles'
+
 const auth = useAuth();
 const isMobileMenuOpen = ref(false);
 const showLogoutModal = ref(false);

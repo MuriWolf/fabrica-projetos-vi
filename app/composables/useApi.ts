@@ -1,5 +1,6 @@
 import type { AuthUser } from './useAuth'
 import { onlyDigits } from '~/utils/cpf'
+import { normalizeRole } from '~/utils/roles'
 
 // Shared fetch wrapper: injects the auth token and handles expired sessions.
 export function useApi() {
@@ -16,7 +17,12 @@ export function useApi() {
     const user = userCookie.value
 
     return user
-      ? { id: user.id, email: user.email, cpf: onlyDigits(user.cpf), role: user.role }
+      ? {
+          id: user.id,
+          email: user.email,
+          cpf: onlyDigits(user.cpf),
+          role: normalizeRole(user.role)
+        }
       : null
   })
 
