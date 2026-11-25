@@ -105,7 +105,7 @@
         </UFormField>
 
         <UFormField label="Função" class="w-full">
-          <UInput v-model="profile.role" disabled class="w-full" />
+          <UInput :model-value="roleLabel(profile.role)" disabled class="w-full" />
         </UFormField>
       </div>
     </div>
@@ -197,6 +197,7 @@
 
 <script setup lang="ts">
 import { formatCpf, isValidCpf, onlyDigits } from '~/utils/cpf'
+import { roleLabel } from '~/utils/roles'
 
 definePageMeta({
   layout: 'protected'
@@ -287,8 +288,7 @@ async function handleSave() {
   try {
     await saveProfile(
       {
-        cpf: profile.value.cpf,
-        role: profile.value.role
+        cpf: profile.value.cpf
       },
       password.value
     )

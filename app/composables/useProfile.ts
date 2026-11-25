@@ -1,10 +1,11 @@
 import { onlyDigits } from '~/utils/cpf'
+import { normalizeRole, type UserRole } from '~/utils/roles'
 
 interface Profile {
   id?: string
   email: string
   cpf: string
-  role: string
+  role: UserRole
 }
 
 interface BackendUser {
@@ -12,6 +13,8 @@ interface BackendUser {
   email: string
   cpf?: string
   Cpf?: string
+  role?: string
+  Role?: string
 }
 
 function delay(ms: number) {
@@ -20,8 +23,7 @@ function delay(ms: number) {
 
 /**
  * Profile adapter. Uses the authenticated user as the source of truth.
- * The backend stores id, email, CPF and password; role is local-only until the
- * API supports it.
+ * The backend stores id, email, CPF, role and password.
  */
 export function useProfile() {
   const config = useRuntimeConfig()
@@ -32,7 +34,7 @@ export function useProfile() {
   const profile = useState<Profile>('profile_data', () => ({
     email: '',
     cpf: '',
-    role: ''
+    role: 'Operator'
   }))
   const loading = useState<boolean>('profile_loading', () => false)
   const error = useState<string | null>('profile_error', () => null)
@@ -76,7 +78,7 @@ export function useProfile() {
         email: user.email,
         // Older API responses do not include CPF; fall back to the session.
         cpf: onlyDigits(user.cpf || user.Cpf || currentUser.cpf),
-        role: currentUser.role || 'Regular'
+        role: normalizeRole(user.role || user.Role || currentUser.role)
       }
 
       auth.updateUser({
@@ -114,8 +116,8 @@ export function useProfile() {
         return profile.value
       }
 
-      // PUT /api/users/{id} requires email, password and CPF. The backend has no
-      // role field yet, so it stays local to the browser.
+      // PUT /api/users/{id} requires email, password and CPF. Roles are managed
+      // by the backend and must never be sent here.
       if (!password || password.length < 8) {
         throw new Error(
           'Informe uma senha com pelo menos 8 caracteres para salvar as alterações.'
@@ -127,7 +129,7 @@ export function useProfile() {
         throw new Error('Não foi possível identificar o usuário para salvar o perfil.')
       }
 
-      const email = (updates.email ?? profile.value.email).trim()
+      const email = (updates.email ?? profile.value.email).trim().toLowerCase()
       const cpf = onlyDigits(updates.cpf ?? profile.value.cpf)
 
       const user = await api<BackendUser>(`/api/users/${userId}`, {
@@ -140,7 +142,8 @@ export function useProfile() {
         ...updates,
         id: user.id || userId,
         email: user.email || email,
-        cpf: onlyDigits(user.cpf || user.Cpf || cpf)
+        cpf: onlyDigits(user.cpf || user.Cpf || cpf),
+        role: normalizeRole(user.role || user.Role || profile.value.role)
       }
 
       auth.updateUser({
@@ -192,7 +195,7 @@ export function useProfile() {
       id: currentUser?.id || undefined,
       email: currentUser?.email || '',
       cpf: onlyDigits(currentUser?.cpf),
-      role: currentUser?.role || 'Usuário'
+      role: normalizeRole(currentUser?.role)
     }
   }
 
