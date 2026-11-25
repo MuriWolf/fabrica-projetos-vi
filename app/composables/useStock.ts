@@ -37,13 +37,35 @@ export interface HealthUnit {
   cnes: string
 }
 
+export type MovementType = 'Entry' | 'Exit' | 'TransferIn' | 'TransferOut' | 'Loss'
+
 export interface StockMovement {
   id: string
   stockId: string
   batchId: string
   medicineId: string
+  type: MovementType
+  quantity: number
+  occurredAt: string
+  transferId?: string | null
+}
+
+export interface MovementInput {
+  stockId: string
+  batchId: string
+  medicineId: string
+  // Movements created from the UI are limited to Entry/Exit for now.
   type: 'Entry' | 'Exit'
   quantity: number
+  occurredAt?: string
+}
+
+export interface PagedResult<T> {
+  items: T[]
+  page: number
+  pageSize: number
+  totalItems: number
+  totalPages: number
 }
 
 export interface Stock {
@@ -100,8 +122,10 @@ interface ApiMovement {
   stockId: string
   batchId: string
   medicineId: string
-  type: 'Entry' | 'Exit' | number | string
+  type: MovementType | number | string
   quantity: number
+  occurredAt?: string
+  transferId?: string | null
 }
 
 interface ApiAlert {
@@ -144,17 +168,87 @@ export function deriveBatchStatus(batch: Pick<Batch, 'quantity' | 'expirationDat
   return 'available'
 }
 
-// The UI only supports Entry/Exit; ignore other backend enum values.
-function normalizeMovementType(type: ApiMovement['type']): 'Entry' | 'Exit' | null {
-  if (type === 'Entry' || type === 0 || type === '0') return 'Entry'
-  if (type === 'Exit' || type === 1 || type === '1') return 'Exit'
+const MOVEMENT_TYPE_BY_VALUE: Record<number, MovementType> = {
+  0: 'Entry',
+  1: 'Exit',
+  2: 'TransferIn',
+  3: 'TransferOut',
+  4: 'Loss'
+}
+
+const MOVEMENT_TYPE_NAMES: MovementType[] = [
+  'Entry',
+  'Exit',
+  'TransferIn',
+  'TransferOut',
+  'Loss'
+]
+
+const MOVEMENT_TYPE_LABELS: Record<MovementType, string> = {
+  Entry: 'Entrada',
+  Exit: 'Saída',
+  TransferIn: 'Transferência recebida',
+  TransferOut: 'Transferência enviada',
+  Loss: 'Perda'
+}
+
+export function movementTypeLabel(type: MovementType): string {
+  return MOVEMENT_TYPE_LABELS[type]
+}
+
+export function movementTypeColor(
+  type: MovementType
+): 'success' | 'warning' | 'error' | 'info' | 'neutral' {
+  if (type === 'Entry' || type === 'TransferIn') return 'success'
+  if (type === 'Loss') return 'error'
+  if (type === 'TransferOut') return 'info'
+
+  return 'warning'
+}
+
+export function isIncomingMovement(type: MovementType): boolean {
+  return type === 'Entry' || type === 'TransferIn'
+}
+
+// Converts the backend enum (numeric in JSON) to the local type name.
+function normalizeMovementType(type: ApiMovement['type']): MovementType | null {
+  if (typeof type === 'number') {
+    return MOVEMENT_TYPE_BY_VALUE[type] ?? null
+  }
+
+  if (typeof type === 'string') {
+    const numeric = Number(type)
+    if (!Number.isNaN(numeric)) {
+      return MOVEMENT_TYPE_BY_VALUE[numeric] ?? null
+    }
+
+    const name = MOVEMENT_TYPE_NAMES.find(
+      item => item.toLowerCase() === type.toLowerCase()
+    )
+
+    return name ?? null
+  }
+
   return null
 }
 
 function toMovements(list: ApiMovement[]): StockMovement[] {
   return list.flatMap(movement => {
     const type = normalizeMovementType(movement.type)
-    return type ? [{ ...movement, type }] : []
+    if (!type) return []
+
+    return [
+      {
+        id: movement.id,
+        stockId: movement.stockId,
+        batchId: movement.batchId,
+        medicineId: movement.medicineId,
+        type,
+        quantity: movement.quantity,
+        occurredAt: movement.occurredAt || new Date().toISOString(),
+        transferId: movement.transferId ?? null
+      }
+    ]
   })
 }
 
@@ -289,19 +383,21 @@ export function useStock() {
         rebuildMockStocks()
         rebuildMockAlerts()
       } else {
-        const [medicineList, batchList, unitList, stockList, movementList, alertList] = await Promise.all([
-          api<Medicine[]>('/api/medicines'),
-          api<ApiBatch[]>('/api/batches'),
-          api<HealthUnit[]>('/api/healthUnits'),
-          api<ApiStock[]>('/api/stocks'),
-          api<ApiMovement[]>('/api/stockMovements'),
-          api<ApiAlert[]>('/api/expirationAlerts')
-        ])
+        const [medicineList, batchList, unitList, stockList, movementPage, alertList] =
+          await Promise.all([
+            api<Medicine[]>('/api/medicines'),
+            api<ApiBatch[]>('/api/batches'),
+            api<HealthUnit[]>('/api/healthUnits'),
+            api<ApiStock[]>('/api/stocks'),
+            // The backend returns PagedResult; pageSize 200 covers the local views.
+            api<PagedResult<ApiMovement>>('/api/stockMovements?page=1&pageSize=200'),
+            api<ApiAlert[]>('/api/expirationAlerts')
+          ])
 
         medicines.value = medicineList
         healthUnits.value = unitList
         stocks.value = stockList
-        movements.value = toMovements(movementList)
+        movements.value = toMovements(movementPage.items ?? [])
         alerts.value = alertList
         batches.value = batchList.map(batch => toApiBatch(batch, stockList))
       }
@@ -602,20 +698,30 @@ export function useStock() {
     return movements.value
   }
 
-  async function createMovement(data: Omit<StockMovement, 'id'>): Promise<StockMovement> {
+  async function createMovement(data: MovementInput): Promise<StockMovement> {
+    const occurredAt = data.occurredAt || new Date().toISOString()
+
     if (useMocks) {
       await delay(300)
 
       const movement: StockMovement = {
         id: `mov-${Date.now()}`,
-        ...data
+        stockId: data.stockId,
+        batchId: data.batchId,
+        medicineId: data.medicineId,
+        type: data.type,
+        quantity: data.quantity,
+        occurredAt,
+        transferId: null
       }
 
       movements.value.push(movement)
 
       const stock = stocks.value.find(item => item.id === data.stockId)
       if (stock) {
-        stock.quantity += data.type === 'Entry' ? data.quantity : -data.quantity
+        stock.quantity += isIncomingMovement(data.type)
+          ? data.quantity
+          : -data.quantity
 
         const batch = batches.value.find(item => item.id === data.batchId)
         if (batch) {
@@ -635,13 +741,20 @@ export function useStock() {
         medicineId: data.medicineId,
         // The reference backend still serializes the enum as a number.
         type: data.type === 'Exit' ? 1 : 0,
-        quantity: data.quantity
+        quantity: data.quantity,
+        occurredAt
       }
     })
 
     const normalized: StockMovement = {
-      ...movement,
-      type: normalizeMovementType(movement.type) ?? data.type
+      id: movement.id,
+      stockId: movement.stockId,
+      batchId: movement.batchId,
+      medicineId: movement.medicineId,
+      type: normalizeMovementType(movement.type) ?? data.type,
+      quantity: movement.quantity ?? data.quantity,
+      occurredAt: movement.occurredAt || occurredAt,
+      transferId: movement.transferId ?? null
     }
 
     movements.value.push(normalized)

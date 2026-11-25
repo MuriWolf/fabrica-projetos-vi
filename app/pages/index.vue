@@ -260,21 +260,27 @@
               {{ movement.medicineName }}
             </p>
             <p class="text-sm text-gray-500">
-              {{ movement.batchNumber }}
+              {{ movement.batchNumber }} · {{ formatDate(movement.occurredAt) }}
             </p>
           </div>
 
           <div class="flex items-center gap-3 flex-shrink-0">
             <UBadge
-              :label="movement.type === 'Entry' ? 'Entrada' : 'Saída'"
-              :color="movement.type === 'Entry' ? 'success' : 'warning'"
+              :label="movementTypeLabel(movement.type)"
+              :color="movementTypeColor(movement.type)"
               variant="subtle"
             />
             <span
               class="text-sm font-semibold"
-              :class="movement.type === 'Entry' ? 'text-green-600' : 'text-orange-600'"
+              :class="
+                isIncomingMovement(movement.type)
+                  ? 'text-green-600'
+                  : movement.type === 'Loss'
+                    ? 'text-red-600'
+                    : 'text-orange-600'
+              "
             >
-              {{ movement.type === 'Entry' ? '+' : '-' }}{{ movement.quantity }}
+              {{ isIncomingMovement(movement.type) ? '+' : '-' }}{{ movement.quantity }}
             </span>
           </div>
         </li>
@@ -436,7 +442,13 @@
 </template>
 
 <script setup lang="ts">
-import { useStock } from '~/composables/useStock'
+import {
+  useStock,
+  movementTypeLabel,
+  movementTypeColor,
+  isIncomingMovement,
+  type MovementType
+} from '~/composables/useStock'
 
 import type { TableColumn } from '@nuxt/ui'
 
@@ -458,8 +470,9 @@ interface DashboardMovement {
   id: string
   medicineName: string
   batchNumber: string
-  type: 'Entry' | 'Exit'
+  type: MovementType
   quantity: number
+  occurredAt: string
 }
 
 interface DashboardAlert {
@@ -619,8 +632,11 @@ const lowStockCount = computed(() =>
 
 const recentMovements = computed<DashboardMovement[]>(() => {
   return [...movements.value]
-    .slice(-5)
-    .reverse()
+    .sort(
+      (a, b) =>
+        new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime()
+    )
+    .slice(0, 5)
     .map(movement => {
       const enriched = getBatchWithMedicine(movement.batchId)
       const medicine = medicines.value.find(
@@ -633,7 +649,8 @@ const recentMovements = computed<DashboardMovement[]>(() => {
           enriched?.medicineName || medicine?.name || 'Desconhecido',
         batchNumber: enriched?.batchNumber || movement.batchId,
         type: movement.type,
-        quantity: movement.quantity
+        quantity: movement.quantity,
+        occurredAt: movement.occurredAt
       }
     })
 })

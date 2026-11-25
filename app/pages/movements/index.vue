@@ -102,7 +102,7 @@
     />
 
     <div v-if="loading" class="py-2">
-      <TableSkeleton :rows="6" :columns="3" />
+      <TableSkeleton :rows="6" :columns="5" />
     </div>
 
     <div v-else-if="filteredRows.length === 0" class="text-center py-12">
@@ -129,8 +129,8 @@
 
       <template #type-cell="{ row }">
         <UBadge
-          :label="row.original.type === 'Entry' ? 'Entrada' : 'Saída'"
-          :color="row.original.type === 'Entry' ? 'success' : 'warning'"
+          :label="movementTypeLabel(row.original.type)"
+          :color="movementTypeColor(row.original.type)"
           variant="subtle"
         />
       </template>
@@ -138,10 +138,31 @@
       <template #quantity-cell="{ row }">
         <span
           class="font-semibold"
-          :class="row.original.type === 'Entry' ? 'text-green-600' : 'text-orange-600'"
+          :class="
+            isIncomingMovement(row.original.type)
+              ? 'text-green-600'
+              : row.original.type === 'Loss'
+                ? 'text-red-600'
+                : 'text-orange-600'
+          "
         >
-          {{ row.original.type === 'Entry' ? '+' : '-' }}{{ row.original.quantity }}
+          {{ isIncomingMovement(row.original.type) ? '+' : '-' }}{{ row.original.quantity }}
         </span>
+      </template>
+
+      <template #occurredAt-cell="{ row }">
+        {{ formatDate(row.original.occurredAt) }}
+      </template>
+
+      <template #transferId-cell="{ row }">
+        <span
+          v-if="row.original.transferId"
+          class="text-sm text-gray-600"
+          :title="row.original.transferId"
+        >
+          {{ shortId(row.original.transferId) }}
+        </span>
+        <span v-else class="text-sm text-gray-400">—</span>
       </template>
     </UTable>
 
@@ -198,7 +219,7 @@
           <UFormField name="type" label="Tipo" required>
             <USelect
               v-model="formData.type"
-              :items="typeOptions"
+              :items="createTypeOptions"
               class="w-full"
               :disabled="saving"
             />
@@ -214,6 +235,15 @@
             />
           </UFormField>
         </div>
+
+        <UFormField name="occurredAt" label="Data da movimentação" required>
+          <UInput
+            v-model="formData.occurredAt"
+            type="date"
+            class="w-full"
+            :disabled="saving"
+          />
+        </UFormField>
 
         <UAlert
           v-if="formData.type === 'Exit' && selectedBatch && formData.quantity > selectedBatch.quantity"
@@ -250,7 +280,14 @@
 
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
-import { useStock, type StockMovement } from '~/composables/useStock'
+import {
+  useStock,
+  movementTypeLabel,
+  movementTypeColor,
+  isIncomingMovement,
+  type MovementInput,
+  type MovementType
+} from '~/composables/useStock'
 import { usePagination } from '~/composables/usePagination'
 import {
   movementSchema,
@@ -265,8 +302,10 @@ interface MovementRow {
   id: string
   medicineName: string
   batchNumber: string
-  type: 'Entry' | 'Exit'
+  type: MovementType
   quantity: number
+  occurredAt: string
+  transferId: string | null
 }
 
 const toast = useToast()
@@ -283,20 +322,27 @@ const {
   getBatchWithMedicine
 } = stock
 
-const typeOptions = [
-  { label: 'Entrada', value: 'Entry' },
-  { label: 'Saída', value: 'Exit' }
-]
-
 const filterTypeOptions = [
   { label: 'Todos os tipos', value: 'all' },
-  ...typeOptions
+  { label: 'Entrada', value: 'Entry' },
+  { label: 'Saída', value: 'Exit' },
+  { label: 'Transferência recebida', value: 'TransferIn' },
+  { label: 'Transferência enviada', value: 'TransferOut' },
+  { label: 'Perda', value: 'Loss' }
+]
+
+// Only Entry/Exit are created from the UI for now.
+const createTypeOptions = [
+  { label: 'Entrada', value: 'Entry' },
+  { label: 'Saída', value: 'Exit' }
 ]
 
 const columns: TableColumn<MovementRow>[] = [
   { accessorKey: 'medicineName', header: 'Medicamento / Lote', enableSorting: true },
   { accessorKey: 'type', header: 'Tipo', enableSorting: true },
-  { accessorKey: 'quantity', header: 'Quantidade', enableSorting: true }
+  { accessorKey: 'quantity', header: 'Quantidade', enableSorting: true },
+  { accessorKey: 'occurredAt', header: 'Data', enableSorting: true },
+  { accessorKey: 'transferId', header: 'Transferência' }
 ]
 
 const filters = ref({
@@ -307,10 +353,15 @@ const filters = ref({
 const showFormModal = ref(false)
 const saving = ref(false)
 
+function todayDateOnly(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
 const formData = reactive<MovementFormData>({
   batchId: '',
   type: 'Entry',
-  quantity: 1
+  quantity: 1,
+  occurredAt: todayDateOnly()
 })
 
 const selectedBatch = computed(
@@ -343,7 +394,9 @@ const rows = computed<MovementRow[]>(() => {
       medicineName: enriched?.medicineName || medicine?.name || 'Desconhecido',
       batchNumber: enriched?.batchNumber || movement.batchId,
       type: movement.type,
-      quantity: movement.quantity
+      quantity: movement.quantity,
+      occurredAt: movement.occurredAt,
+      transferId: movement.transferId || null
     }
   })
 })
@@ -386,6 +439,23 @@ const exitTotal = computed(() =>
     .reduce((sum, movement) => sum + movement.quantity, 0)
 )
 
+function formatDate(value: string): string {
+  if (!value) return '—'
+
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+
+  return date.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric'
+  })
+}
+
+function shortId(value: string): string {
+  return value.length > 12 ? `${value.slice(0, 8)}…` : value
+}
+
 function resetFilters() {
   filters.value = {
     search: '',
@@ -397,6 +467,7 @@ function openCreateModal() {
   formData.batchId = ''
   formData.type = 'Entry'
   formData.quantity = 1
+  formData.occurredAt = todayDateOnly()
   showFormModal.value = true
 }
 
@@ -453,12 +524,13 @@ async function handleSave(event: { data: MovementFormData }) {
   saving.value = true
 
   try {
-    const movement: Omit<StockMovement, 'id'> = {
+    const movement: MovementInput = {
       stockId: batch.stockId,
       batchId: batch.id,
       medicineId: batch.medicineId,
       type: event.data.type,
-      quantity: event.data.quantity
+      quantity: event.data.quantity,
+      occurredAt: new Date(`${event.data.occurredAt}T12:00:00`).toISOString()
     }
 
     await createMovement(movement)
