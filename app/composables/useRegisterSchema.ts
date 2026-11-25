@@ -28,7 +28,7 @@ export const registerSchema = z
   })
   .transform(data => ({
     ...data,
-    email: data.email.trim(),
+    email: data.email.trim().toLowerCase(),
     cpf: onlyDigits(data.cpf)
   }))
 

@@ -239,6 +239,7 @@ import {
   medicineSchema,
   type MedicineFormData
 } from '~/composables/useMedicineSchema'
+import { getApiErrorMessage } from '~/utils/errors'
 
 definePageMeta({
   layout: 'protected'
@@ -393,7 +394,7 @@ async function handleSave(event: { data: MedicineFormData }) {
   } catch (err: any) {
     toast.add({
       title: 'Erro',
-      description: err.message || 'Não foi possível salvar o medicamento.',
+      description: getApiErrorMessage(err, 'Não foi possível salvar o medicamento.'),
       icon: 'i-lucide-x-circle',
       color: 'error'
     })
@@ -425,7 +426,7 @@ async function handleDelete() {
   } catch (err: any) {
     toast.add({
       title: 'Erro',
-      description: err.message || 'Não foi possível excluir o medicamento.',
+      description: getApiErrorMessage(err, 'Não foi possível excluir o medicamento.'),
       icon: 'i-lucide-x-circle',
       color: 'error'
     })

@@ -293,6 +293,7 @@ import {
   movementSchema,
   type MovementFormData
 } from '~/composables/useMovementSchema'
+import { getApiErrorMessage } from '~/utils/errors'
 
 definePageMeta({
   layout: 'protected'
@@ -478,10 +479,10 @@ function closeFormModal() {
 async function loadMovements() {
   try {
     await loadAll()
-  } catch {
+  } catch (err: any) {
     toast.add({
       title: 'Erro',
-      description: 'Não foi possível carregar as movimentações.',
+      description: getApiErrorMessage(err, 'Não foi possível carregar as movimentações.'),
       icon: 'i-lucide-x-circle',
       color: 'error'
     })
@@ -550,7 +551,7 @@ async function handleSave(event: { data: MovementFormData }) {
   } catch (err: any) {
     toast.add({
       title: 'Erro',
-      description: err.message || 'Não foi possível registrar a movimentação.',
+      description: getApiErrorMessage(err, 'Não foi possível registrar a movimentação.'),
       icon: 'i-lucide-x-circle',
       color: 'error'
     })

@@ -1,5 +1,13 @@
 import usersData from '~/mocks/users.json'
+import { resolveApiBaseUrl } from '~/utils/api'
 import { onlyDigits } from '~/utils/cpf'
+import {
+  ApiError,
+  extractApiMessage,
+  getConflictMessage,
+  getErrorStatus,
+  toApiError
+} from '~/utils/errors'
 import { normalizeRole, type UserRole } from '~/utils/roles'
 
 export interface AuthUser {
@@ -45,23 +53,6 @@ function normalizeUser(value: AuthUser | null | undefined): AuthUser | null {
   }
 }
 
-function getErrorMessage(error: any, fallback = 'E-mail ou senha inválidos.'): string {
-  const data = error?.data
-
-  if (typeof data === 'string' && data.trim()) return data
-  if (data?.detail) return data.detail
-  if (data?.message) return data.message
-
-  if (data?.errors && typeof data.errors === 'object') {
-    const firstError = Object.values(data.errors).flat().find(Boolean)
-    if (typeof firstError === 'string') return firstError
-  }
-
-  if (error?.message) return error.message
-
-  return fallback
-}
-
 function generateMockUserId() {
   return `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
@@ -75,6 +66,7 @@ function generateMockUserId() {
  */
 export function useAuth() {
   const config = useRuntimeConfig()
+  const apiBaseUrl = resolveApiBaseUrl(config)
 
   // Kept in shared state so a registration made in mock mode can be used by login.
   const mockUsers = useState<MockUser[]>('mock_users', () =>
@@ -143,7 +135,7 @@ export function useAuth() {
         return true
       }
 
-      const response = await $fetch<LoginResponse>(`${config.public.apiBaseUrl}/api/auth/login`, {
+      const response = await $fetch<LoginResponse>(`${apiBaseUrl}/api/auth/login`, {
         method: 'POST',
         body: { email: normalizedEmail, password },
         headers: { 'Content-Type': 'application/json' }
@@ -162,7 +154,7 @@ export function useAuth() {
 
       try {
         remoteUser = await $fetch<RemoteUser>(
-          `${config.public.apiBaseUrl}/api/users/email/${encodeURIComponent(normalizedEmail)}`,
+          `${apiBaseUrl}/api/users/email/${encodeURIComponent(normalizedEmail)}`,
           { headers: { Authorization: `Bearer ${response.token}` } }
         )
       } catch {
@@ -181,7 +173,11 @@ export function useAuth() {
       setSession(response.token, authenticatedUser)
       return true
     } catch (error: any) {
-      throw new Error(getErrorMessage(error))
+      const message =
+        extractApiMessage(error?.data ?? error?.response?._data) ||
+        'E-mail ou senha inválidos.'
+
+      throw new ApiError(message, getErrorStatus(error), error?.data)
     } finally {
       isLoading.value = false
     }
@@ -197,12 +193,20 @@ export function useAuth() {
       if (config.public.useMocks) {
         await delay(600)
 
-        const alreadyExists = mockUsers.value.some(
+        const emailExists = mockUsers.value.some(
           user => user.email.toLowerCase() === normalizedEmail
         )
 
-        if (alreadyExists) {
-          throw new Error('Já existe uma conta com este e-mail.')
+        if (emailExists) {
+          throw new ApiError('E-mail já cadastrado.', 409)
+        }
+
+        const cpfExists = mockUsers.value.some(
+          user => onlyDigits(user.cpf) === normalizedCpf
+        )
+
+        if (cpfExists) {
+          throw new ApiError('CPF já cadastrado.', 409)
         }
 
         const newUser: MockUser = {
@@ -226,7 +230,7 @@ export function useAuth() {
         return true
       }
 
-      await $fetch(`${config.public.apiBaseUrl}/api/users`, {
+      await $fetch(`${apiBaseUrl}/api/users`, {
         method: 'POST',
         body: {
           email: normalizedEmail,
@@ -240,7 +244,20 @@ export function useAuth() {
       await login(normalizedEmail, password)
       return true
     } catch (error: any) {
-      throw new Error(getErrorMessage(error, 'Não foi possível criar a conta.'))
+      // Mock validations already provide a friendly, field-specific message.
+      if (error instanceof ApiError) throw error
+
+      const apiError = toApiError(error, 'Não foi possível criar a conta.')
+
+      if (apiError.status === 409) {
+        throw new ApiError(
+          getConflictMessage(apiError.message),
+          apiError.status,
+          apiError.data
+        )
+      }
+
+      throw apiError
     } finally {
       isLoading.value = false
     }

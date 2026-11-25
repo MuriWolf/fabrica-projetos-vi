@@ -450,6 +450,7 @@ import {
   daysUntil,
   type MovementType
 } from '~/composables/useStock'
+import { getApiErrorMessage } from '~/utils/errors'
 
 import type { TableColumn } from '@nuxt/ui'
 
@@ -740,7 +741,7 @@ async function loadStock() {
   } catch (err: any) {
     toast.add({
       title: 'Erro',
-      description: 'Não foi possível carregar o estoque.',
+      description: getApiErrorMessage(err, 'Não foi possível carregar o estoque.'),
       icon: 'i-lucide-x-circle',
       color: 'error'
     })
@@ -829,7 +830,7 @@ async function handleSave(event: any) {
   } catch (err: any) {
     toast.add({
       title: 'Erro',
-      description: err.message || 'Não foi possível salvar o lote.',
+      description: getApiErrorMessage(err, 'Não foi possível salvar o lote.'),
       icon: 'i-lucide-x-circle',
       color: 'error'
     })
@@ -860,7 +861,7 @@ async function handleDelete() {
   } catch (err: any) {
     toast.add({
       title: 'Erro',
-      description: 'Não foi possível excluir o lote.',
+      description: getApiErrorMessage(err, 'Não foi possível excluir o lote.'),
       icon: 'i-lucide-x-circle',
       color: 'error'
     })

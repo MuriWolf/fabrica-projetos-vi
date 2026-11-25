@@ -1,4 +1,5 @@
 import { onlyDigits } from '~/utils/cpf'
+import { toApiError } from '~/utils/errors'
 import { normalizeRole, type UserRole } from '~/utils/roles'
 
 interface Profile {
@@ -90,8 +91,9 @@ export function useProfile() {
 
       return profile.value
     } catch (err: any) {
-      error.value = err?.data?.message || err?.message || 'Erro ao carregar perfil'
-      throw err
+      const apiError = toApiError(err, 'Erro ao carregar perfil')
+      error.value = apiError.message
+      throw apiError
     } finally {
       loading.value = false
     }
@@ -155,8 +157,9 @@ export function useProfile() {
 
       return profile.value
     } catch (err: any) {
-      error.value = err?.data?.message || err?.message || 'Erro ao salvar perfil'
-      throw err
+      const apiError = toApiError(err, 'Erro ao salvar perfil')
+      error.value = apiError.message
+      throw apiError
     } finally {
       loading.value = false
     }
@@ -177,8 +180,9 @@ export function useProfile() {
 
       await auth.logout()
     } catch (err: any) {
-      error.value = err?.data?.message || err?.message || 'Erro ao excluir perfil'
-      throw err
+      const apiError = toApiError(err, 'Erro ao excluir perfil')
+      error.value = apiError.message
+      throw apiError
     } finally {
       loading.value = false
     }
