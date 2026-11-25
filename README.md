@@ -97,19 +97,29 @@ FRONTEND_CONTEXT=https://github.com/MuriWolf/fabrica-projetos-vi.git#v1.0.0
 
 | Variável | Padrão | Descrição |
 |---|---|---|
-| `NUXT_PUBLIC_API_BASE_URL` | `http://localhost:5080` | URL base do backend ASP.NET |
+| `NUXT_PUBLIC_API_BASE_URL` | `http://localhost:5080` | URL base usada pelo navegador |
+| `NUXT_API_BASE_URL` | — | URL usada pelo SSR/container (ex.: `http://api:8080`); vazio usa a pública |
+| `NUXT_API_PROXY_TARGET` | `http://localhost:5080` | Destino do proxy Nitro `/api` |
 | `NUXT_PUBLIC_USE_MOCKS` | `true` | Usa os mocks JSON locais em vez da API |
 
 Enquanto o backend não estiver pronto, mantenha `NUXT_PUBLIC_USE_MOCKS=true`.
-Quando ele estiver disponível, defina como `false` e inicie o backend na porta
-`5080`.
+Quando ele estiver disponível, defina como `false`, configure
+`NUXT_PUBLIC_API_BASE_URL` para o navegador e `NUXT_API_BASE_URL` para o SSR.
+
+Se o navegador não conseguir acessar o backend diretamente, use o proxy
+same-origin do Nitro:
+
+```dotenv
+NUXT_PUBLIC_API_BASE_URL=/
+NUXT_API_PROXY_TARGET=http://api:8080
+```
 
 ### Usuários de teste
 
 | E-mail | Senha | CPF | Perfil |
 |---|---|---|---|
-| `aluno@ages.edu.br` | `123456` | `529.982.247-25` | Regular |
-| `professor@ages.edu.br` | `abcd1234` | `111.444.777-35` | Regular |
+| `aluno@ages.edu.br` | `123456` | `529.982.247-25` | Operator |
+| `professor@ages.edu.br` | `abcd1234` | `111.444.777-35` | Operator |
 | `admin@example.com` | `admin` | `123.456.789-09` | Admin |
 
 Os dados mock armazenam o CPF apenas com dígitos. A interface o formata como
@@ -124,16 +134,19 @@ usuário automaticamente.
   aplicação. Eles são perdidos após recarregar a página por completo depois de
   sair.
 - **API real:** usa `POST /api/users` seguido de `POST /api/auth/login`.
+- Conflitos `409` são exibidos como “E-mail já cadastrado.” ou
+  “CPF já cadastrado.” conforme o campo informado pelo backend.
 
 ### Perfil no modo real
 
-O backend armazena apenas e-mail, CPF e senha. Nome e telefone não fazem parte do
-modelo de usuário do frontend. O papel (`role`) permanece local no navegador,
-pois a API ainda não possui esse campo.
+O backend armazena e-mail, CPF, papel (`role`) e senha. Nome e telefone não
+fazem parte do modelo de usuário do frontend. O papel vem do backend e é
+exibido como `Administrador`, `Gerente` ou `Operador`.
 
 Salvar no modo real exige a senha da conta porque `PUT /api/users/{id}` requer
 `email`, `password` e `cpf`. O campo de senha aceita a senha atual (para mantê-la)
-ou uma nova (para alterá-la).
+ou uma nova (para alterá-la). O frontend nunca envia `role` no cadastro nem na
+atualização de perfil.
 
 ## Scripts
 

@@ -1,4 +1,5 @@
 import type { AuthUser } from './useAuth'
+import { resolveApiBaseUrl } from '~/utils/api'
 import { onlyDigits } from '~/utils/cpf'
 import { normalizeRole } from '~/utils/roles'
 
@@ -27,7 +28,7 @@ export function useApi() {
   })
 
   return $fetch.create({
-    baseURL: config.public.apiBaseUrl,
+    baseURL: resolveApiBaseUrl(config),
     onRequest({ options }) {
       if (!tokenState.value) return
 
