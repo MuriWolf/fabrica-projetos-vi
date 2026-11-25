@@ -79,17 +79,15 @@ export interface Stock {
 export interface ExpirationAlert {
   id: string
   medicineId: string
+  medicineName: string
   batchId: string
+  batchNumber: string
+  quantity: number
+  expirationDate: string
+  daysToExpiry: number
   alertDate: string
   resolved: boolean
-  medicineName?: string
-  lotNumber?: string
-  healthUnitId?: string
-  quantity?: number
-  expiryDate?: string
-  daysUntilExpiry?: number
   priority?: string
-  createdAt?: string
 }
 
 export interface BatchInput {
@@ -131,7 +129,12 @@ interface ApiMovement {
 interface ApiAlert {
   id: string
   medicineId: string
+  medicineName: string
   batchId: string
+  batchNumber: string
+  quantity: number
+  expirationDate: string
+  daysToExpiry: number
   alertDate: string
   resolved: boolean
 }
@@ -337,14 +340,14 @@ export function useStock() {
         return {
           id: `alert-${batch.id}`,
           medicineId: batch.medicineId,
+          medicineName: medicine?.name || 'Desconhecido',
           batchId: batch.id,
-          alertDate: batch.expirationDate,
-          resolved: resolvedById.get(`alert-${batch.id}`) ?? false,
-          medicineName: medicine?.name,
-          lotNumber: batch.batchNumber,
+          batchNumber: batch.batchNumber,
           quantity: batch.quantity,
-          expiryDate: batch.expirationDate,
-          daysUntilExpiry: daysUntil(batch.expirationDate)
+          expirationDate: batch.expirationDate,
+          daysToExpiry: daysUntil(batch.expirationDate),
+          alertDate: toDateOnly(new Date().toISOString()),
+          resolved: resolvedById.get(`alert-${batch.id}`) ?? false
         }
       })
 
@@ -355,6 +358,9 @@ export function useStock() {
       .filter(alert => !derivedBatchIds.has(alert.batchId))
       .map(alert => ({
         ...alert,
+        daysToExpiry: alert.expirationDate
+          ? daysUntil(alert.expirationDate)
+          : alert.daysToExpiry,
         resolved: resolvedById.get(alert.id) ?? Boolean(alert.resolved)
       }))
 

@@ -318,7 +318,7 @@
               {{ alert.medicineName }}
             </p>
             <p class="text-sm text-gray-500">
-              Lote {{ alert.lotNumber }} · {{ alert.quantity }} un.
+              Lote {{ alert.batchNumber }} · {{ alert.quantity }} un.
             </p>
           </div>
 
@@ -447,6 +447,7 @@ import {
   movementTypeLabel,
   movementTypeColor,
   isIncomingMovement,
+  daysUntil,
   type MovementType
 } from '~/composables/useStock'
 
@@ -478,7 +479,7 @@ interface DashboardMovement {
 interface DashboardAlert {
   id: string
   medicineName: string
-  lotNumber: string
+  batchNumber: string
   quantity: number
   days: number | null
   daysLabel: string
@@ -661,13 +662,19 @@ const dashboardAlerts = computed<DashboardAlert[]>(() => {
     .map(alert => {
       const batch = batches.value.find(item => item.id === alert.batchId)
       const enriched = batch ? getBatchWithMedicine(batch.id) : null
-      const days = getDaysUntilExpiry(alert.expiryDate || alert.alertDate)
+      const expirationDate = alert.expirationDate || batch?.expirationDate || ''
+      const days =
+        typeof alert.daysToExpiry === 'number'
+          ? alert.daysToExpiry
+          : expirationDate
+            ? daysUntil(expirationDate)
+            : null
 
       return {
         id: alert.id,
         medicineName:
           alert.medicineName || enriched?.medicineName || 'Desconhecido',
-        lotNumber: alert.lotNumber || batch?.batchNumber || '—',
+        batchNumber: alert.batchNumber || batch?.batchNumber || '—',
         quantity: alert.quantity ?? batch?.quantity ?? 0,
         days,
         daysLabel: daysLabel(days),
@@ -711,16 +718,6 @@ function formatDate(date: string) {
     month: '2-digit',
     year: 'numeric'
   })
-}
-
-function getDaysUntilExpiry(value?: string): number | null {
-  if (!value) return null
-
-  const target = new Date(value.includes('T') ? value : `${value}T12:00:00`)
-  if (Number.isNaN(target.getTime())) return null
-
-  const today = new Date()
-  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
 }
 
 function daysLabel(days: number | null) {

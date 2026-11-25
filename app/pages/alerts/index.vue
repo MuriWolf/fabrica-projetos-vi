@@ -125,14 +125,14 @@
         </div>
       </template>
 
-      <template #expiryDate-cell="{ row }">
-        {{ formatDate(row.original.expiryDate) }}
+      <template #expirationDate-cell="{ row }">
+        {{ formatDate(row.original.expirationDate) }}
       </template>
 
-      <template #daysUntilExpiry-cell="{ row }">
+      <template #daysToExpiry-cell="{ row }">
         <UBadge
-          :label="daysLabel(row.original.daysUntilExpiry)"
-          :color="daysColor(row.original.daysUntilExpiry)"
+          :label="daysLabel(row.original.daysToExpiry)"
+          :color="daysColor(row.original.daysToExpiry)"
           variant="subtle"
         />
       </template>
@@ -196,7 +196,7 @@
     <template #body>
       <p class="text-gray-500 mb-4">
         O alerta do lote
-        <strong class="text-gray-700">{{ selectedAlert?.lotNumber }}</strong>
+        <strong class="text-gray-700">{{ selectedAlert?.batchNumber }}</strong>
         ({{ selectedAlert?.medicineName }}) será marcado como resolvido.
       </p>
 
@@ -225,7 +225,7 @@
 
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
-import { useStock, type ExpirationAlert } from '~/composables/useStock'
+import { useStock, daysUntil } from '~/composables/useStock'
 import { usePagination } from '~/composables/usePagination'
 
 definePageMeta({
@@ -237,11 +237,11 @@ type AlertPriority = 'high' | 'medium' | 'low'
 interface AlertRow {
   id: string
   medicineName: string
-  lotNumber: string
+  batchNumber: string
   healthUnitName: string
   quantity: number
-  expiryDate: string
-  daysUntilExpiry: number | null
+  expirationDate: string
+  daysToExpiry: number | null
   priority: AlertPriority
   resolved: boolean
 }
@@ -277,10 +277,10 @@ const priorityOptions = [
 
 const columns: TableColumn<AlertRow>[] = [
   { accessorKey: 'medicineName', header: 'Medicamento / Unidade', enableSorting: true },
-  { accessorKey: 'lotNumber', header: 'Lote', enableSorting: true },
+  { accessorKey: 'batchNumber', header: 'Lote', enableSorting: true },
   { accessorKey: 'quantity', header: 'Quantidade', enableSorting: true },
-  { accessorKey: 'expiryDate', header: 'Vencimento', enableSorting: true },
-  { accessorKey: 'daysUntilExpiry', header: 'Dias Restantes', enableSorting: true },
+  { accessorKey: 'expirationDate', header: 'Vencimento', enableSorting: true },
+  { accessorKey: 'daysToExpiry', header: 'Dias Restantes', enableSorting: true },
   { accessorKey: 'priority', header: 'Prioridade', enableSorting: true },
   { accessorKey: 'resolved', header: 'Status', enableSorting: true },
   {
@@ -304,19 +304,23 @@ const rows = computed<AlertRow[]>(() =>
   alerts.value.map(alert => {
     const batch = batches.value.find(item => item.id === alert.batchId) || null
     const enriched = batch ? getBatchWithMedicine(batch.id) : null
-    const unitId = alert.healthUnitId || batch?.healthUnitId || ''
-    const unit = healthUnits.value.find(item => item.id === unitId) || null
-    const expiryDate = alert.expiryDate || alert.alertDate || ''
-    const days = getDaysUntilExpiry(alert)
+    const unit = healthUnits.value.find(item => item.id === batch?.healthUnitId) || null
+    const expirationDate = alert.expirationDate || batch?.expirationDate || ''
+    const days =
+      typeof alert.daysToExpiry === 'number'
+        ? alert.daysToExpiry
+        : expirationDate
+          ? daysUntil(expirationDate)
+          : null
 
     return {
       id: alert.id,
       medicineName: alert.medicineName || enriched?.medicineName || 'Desconhecido',
-      lotNumber: alert.lotNumber || batch?.batchNumber || '—',
+      batchNumber: alert.batchNumber || batch?.batchNumber || '—',
       healthUnitName: unit?.name || '—',
       quantity: alert.quantity ?? batch?.quantity ?? 0,
-      expiryDate,
-      daysUntilExpiry: days,
+      expirationDate,
+      daysToExpiry: days,
       priority: normalizePriority(alert.priority, days),
       resolved: Boolean(alert.resolved)
     }
@@ -361,7 +365,7 @@ const filteredRows = computed(() => {
     result = result.filter(
       row =>
         row.medicineName.toLowerCase().includes(term) ||
-        row.lotNumber.toLowerCase().includes(term) ||
+        row.batchNumber.toLowerCase().includes(term) ||
         row.healthUnitName.toLowerCase().includes(term)
     )
   }
@@ -375,24 +379,6 @@ const { page, pageSize, from, to, paginated: paginatedRows } =
 watch(filters, () => {
   page.value = 1
 }, { deep: true })
-
-function getDaysUntilExpiry(alert: ExpirationAlert): number | null {
-  const date = alert.expiryDate || alert.alertDate
-
-  if (date) {
-    const target = parseDate(date)
-    if (!Number.isNaN(target.getTime())) {
-      const today = new Date()
-      return Math.ceil(
-        (target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
-      )
-    }
-  }
-
-  if (typeof alert.daysUntilExpiry === 'number') return alert.daysUntilExpiry
-
-  return null
-}
 
 function parseDate(value: string): Date {
   return new Date(value.includes('T') ? value : `${value}T12:00:00`)
