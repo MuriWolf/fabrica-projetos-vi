@@ -43,15 +43,6 @@
         :title="error"
       />
 
-      <UAlert
-        v-if="!isMockMode"
-        color="warning"
-        variant="soft"
-        icon="i-lucide-info"
-        title="Modo API real"
-        description="CPF e senha são salvos no servidor."
-      />
-
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <UFormField label="E-mail" class="w-full">
           <UInput v-model="profile.email" disabled class="w-full" />
@@ -62,7 +53,6 @@
           class="w-full"
           required
           :error="cpfError || undefined"
-          :description="!isMockMode ? 'Salvo no servidor ao confirmar a senha' : undefined"
         >
           <UInput
             v-model="cpfModel"
@@ -80,7 +70,6 @@
           class="w-full"
           required
           :error="passwordError || undefined"
-          description="Informe sua senha atual ou uma nova senha."
         >
           <UInput
             v-model="password"
