@@ -3,6 +3,7 @@ import batchesData from '~/mocks/stock/batches.json'
 import healthUnitsData from '~/mocks/stock/healthUnits.json'
 import movementsData from '~/mocks/stock/stockMovements.json'
 import alertsData from '~/mocks/stock/expirationAlerts.json'
+import { getApiErrorMessage } from '~/utils/errors'
 
 export type BatchStatus = 'available' | 'low_stock' | 'expiring_soon' | 'critical'
 
@@ -66,6 +67,12 @@ export interface PagedResult<T> {
   pageSize: number
   totalItems: number
   totalPages: number
+}
+
+export interface AlertGenerationResult {
+  scanned: number
+  created: number
+  resolved: number
 }
 
 export interface Stock {
@@ -416,7 +423,7 @@ export function useStock() {
         alerts: alerts.value
       }
     } catch (err: any) {
-      error.value = err?.data?.message || err?.message || 'Erro ao carregar estoque'
+      error.value = getApiErrorMessage(err, 'Erro ao carregar estoque')
       throw err
     } finally {
       loading.value = false
@@ -802,6 +809,36 @@ export function useStock() {
     return true
   }
 
+  async function generateAlerts(
+    daysAhead = 30,
+    autoResolve = true
+  ): Promise<AlertGenerationResult> {
+    if (useMocks) {
+      await delay(600)
+
+      const previousIds = new Set(alerts.value.map(alert => alert.id))
+      const previousState = new Map(
+        alerts.value.map(alert => [alert.id, alert.resolved])
+      )
+
+      rebuildMockAlerts()
+
+      const created = alerts.value.filter(alert => !previousIds.has(alert.id)).length
+      const resolved = autoResolve
+        ? alerts.value.filter(
+            alert => previousState.get(alert.id) === false && alert.resolved
+          ).length
+        : 0
+
+      return { scanned: batches.value.length, created, resolved }
+    }
+
+    return api<AlertGenerationResult>('/api/expirationAlerts/generate', {
+      method: 'POST',
+      query: { daysAhead, autoResolve }
+    })
+  }
+
   // ============ HELPERS ============
 
   function getCategories(): string[] {
@@ -863,6 +900,7 @@ export function useStock() {
     // Alerts
     getAlerts,
     resolveAlert,
+    generateAlerts,
 
     // Helpers
     getCategories

@@ -1,10 +1,24 @@
 <template>
   <div class="mb-6">
-    <div>
-      <h1 class="text-2xl font-bold text-gray-900">Alertas de Validade</h1>
-      <p class="text-gray-500">
-        Acompanhe lotes próximos do vencimento e resolva os alertas
-      </p>
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">Alertas de Validade</h1>
+        <p class="text-gray-500">
+          Acompanhe lotes próximos do vencimento e resolva os alertas
+        </p>
+      </div>
+
+      <UButton
+        v-if="isManager"
+        color="primary"
+        icon="i-lucide-refresh-cw"
+        class="cursor-pointer w-full sm:w-auto"
+        :loading="generating"
+        :disabled="generating"
+        @click="handleGenerateAlerts"
+      >
+        Gerar alertas
+      </UButton>
     </div>
   </div>
 
@@ -227,6 +241,7 @@
 import type { TableColumn } from '@nuxt/ui'
 import { useStock, daysUntil } from '~/composables/useStock'
 import { usePagination } from '~/composables/usePagination'
+import { getApiErrorMessage } from '~/utils/errors'
 
 definePageMeta({
   layout: 'protected'
@@ -250,7 +265,7 @@ const toast = useToast()
 const auth = useAuth()
 const stock = useStock()
 
-const { isAdmin } = auth
+const { isAdmin, isManager } = auth
 const {
   loading,
   error: stockError,
@@ -259,6 +274,7 @@ const {
   healthUnits,
   loadAll,
   resolveAlert,
+  generateAlerts,
   getBatchWithMedicine
 } = stock
 
@@ -298,6 +314,7 @@ const filters = ref({
 
 const showResolveModal = ref(false)
 const resolving = ref(false)
+const generating = ref(false)
 const selectedAlert = ref<AlertRow | null>(null)
 
 const rows = computed<AlertRow[]>(() =>
@@ -476,7 +493,7 @@ async function handleResolve() {
   } catch (err: any) {
     toast.add({
       title: 'Erro',
-      description: err.message || 'Não foi possível resolver o alerta.',
+      description: getApiErrorMessage(err, 'Não foi possível resolver o alerta.'),
       icon: 'i-lucide-x-circle',
       color: 'error'
     })
@@ -485,13 +502,39 @@ async function handleResolve() {
   }
 }
 
+async function handleGenerateAlerts() {
+  generating.value = true
+
+  try {
+    const result = await generateAlerts(30, true)
+
+    toast.add({
+      title: 'Alertas gerados',
+      description: `${result.scanned} lotes analisados, ${result.created} criados e ${result.resolved} resolvidos.`,
+      icon: 'i-lucide-check',
+      color: 'primary'
+    })
+
+    await loadAlerts()
+  } catch (err: any) {
+    toast.add({
+      title: 'Erro',
+      description: getApiErrorMessage(err, 'Não foi possível gerar os alertas.'),
+      icon: 'i-lucide-x-circle',
+      color: 'error'
+    })
+  } finally {
+    generating.value = false
+  }
+}
+
 async function loadAlerts() {
   try {
     await loadAll()
-  } catch {
+  } catch (err: any) {
     toast.add({
       title: 'Erro',
-      description: 'Não foi possível carregar os alertas.',
+      description: getApiErrorMessage(err, 'Não foi possível carregar os alertas.'),
       icon: 'i-lucide-x-circle',
       color: 'error'
     })
