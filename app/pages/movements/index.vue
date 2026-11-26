@@ -197,12 +197,15 @@
         @submit="handleSave"
       >
         <UFormField name="batchId" label="Lote" required>
-          <USelect
+          <USelectMenu
             v-model="formData.batchId"
             :items="batchOptions"
+            value-key="value"
             placeholder="Selecione um lote"
             class="w-full"
             :disabled="saving"
+            virtualize
+            :search-input="{ placeholder: 'Buscar por medicamento ou lote...' }"
           />
         </UFormField>
 
@@ -369,15 +372,15 @@ const selectedBatch = computed(
   () => batches.value.find(batch => batch.id === formData.batchId) || null
 )
 
+const medicineNameById = computed(
+  () => new Map(medicines.value.map(medicine => [medicine.id, medicine.name]))
+)
+
 const batchOptions = computed(() =>
-  batches.value.map(batch => {
-    const enriched = getBatchWithMedicine(batch.id)
-    const medicineName = enriched?.medicineName || 'Medicamento'
-    return {
-      label: `${medicineName} · ${batch.batchNumber} (${batch.quantity} un.)`,
-      value: batch.id
-    }
-  })
+  batches.value.map(batch => ({
+    label: `${medicineNameById.value.get(batch.medicineId) || 'Medicamento'} · ${batch.batchNumber} (${batch.quantity} un.)`,
+    value: batch.id
+  }))
 )
 
 const isAnyFilterApplied = computed(

@@ -325,6 +325,14 @@ export function useStock() {
   const loading = useState<boolean>('stock_loading', () => false)
   const error = useState<string | null>('stock_error', () => null)
 
+  // Indexes keep per-row lookups O(1) with thousands of batches.
+  const medicineById = computed(
+    () => new Map(medicines.value.map(medicine => [medicine.id, medicine]))
+  )
+  const batchById = computed(
+    () => new Map(batches.value.map(batch => [batch.id, batch]))
+  )
+
   function rebuildMockStocks() {
     stocks.value = batches.value.map(batch => ({
       id: batch.stockId || `stock-${batch.id}`,
@@ -848,10 +856,10 @@ export function useStock() {
   }
 
   function getBatchWithMedicine(batchId: string) {
-    const batch = batches.value.find(item => item.id === batchId)
+    const batch = batchById.value.get(batchId)
     if (!batch) return null
 
-    const medicine = medicines.value.find(item => item.id === batch.medicineId)
+    const medicine = medicineById.value.get(batch.medicineId)
 
     return {
       ...batch,
