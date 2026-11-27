@@ -151,7 +151,10 @@
       </template>
 
       <template #occurredAt-cell="{ row }">
-        {{ formatDate(row.original.occurredAt) }}
+        <span :title="row.original.occurredAt ? undefined : 'Data não informada pela API'">
+          {{ formatDate(row.original.occurredAt) }}
+          <span v-if="!row.original.occurredAt" class="sr-only">Data não informada pela API</span>
+        </span>
       </template>
 
       <template #transferId-cell="{ row }">

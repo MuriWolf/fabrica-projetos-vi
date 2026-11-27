@@ -155,4 +155,81 @@ npm run dev        # servidor de desenvolvimento
 npm run build      # build de produção
 npm run preview    # pré-visualização do build de produção
 npm run typecheck  # verificação de tipos TypeScript
+npm test           # testes de contrato, estados mock e compatibilidade
 ```
+
+## Remanejamento por ML
+
+A rota **`/redistribution`**, disponível no menu **Remanejamento ML**, integra a
+API .NET de remanejamento ao mesmo layout e aos mesmos componentes Nuxt UI das
+telas existentes. Permite consultar e filtrar sugestões, ver a execução e o
+modelo, gerar um novo plano com parâmetros opcionais, aceitar uma transferência
+com confirmação e recusar com justificativa.
+
+**Aceitar executa a transferência no modo real.** A API .NET altera os saldos e
+cria os movimentos; o front-end envia somente a decisão. Uma nova geração
+substitui as sugestões anteriores ainda pendentes, conforme a confirmação da
+interface. O controller fornecido exige autenticação e não restringe ações por
+papel.
+
+### Revisão com demonstração
+
+Com `NUXT_PUBLIC_USE_MOCKS=true`, entre com um usuário mock existente e abra
+`/redistribution`. O cenário é determinístico, com referência em **26/10/2026**,
+Omeprazol 20 mg e sugestões fictícias de 120, 48 e 24 unidades. O indicador de
+demonstração identifica esse modo. As decisões ficam na sessão e não alteram
+estoques reais nem os mocks das outras telas. Recarregar completamente a
+aplicação reinicia o cenário.
+
+### Integração com o backend atual
+
+Contrato conferido com `KaikeRenan/FabricaProjetosAgeisVI`, commit
+`524a48239a0c9c3060da781a532610c293a4c11a`. Os seis endpoints de
+remanejamento e seus DTOs são compatíveis com esta implementação.
+
+O `.env.example` agora usa o proxy Nitro por padrão; os padrões de
+`nuxt.config.ts` permanecem iguais. Configure:
+
+```dotenv
+NUXT_PUBLIC_USE_MOCKS=false
+NUXT_PUBLIC_API_BASE_URL=/
+NUXT_API_PROXY_TARGET=http://localhost:5080
+NUXT_API_BASE_URL=http://localhost:5080
+```
+
+Em Docker, substitua as duas URLs internas por `http://api:8080` quando `api`
+for o nome do serviço na mesma rede. O navegador usa `/api` na origem do Nuxt.
+O backend atual também permite origens configuradas por CORS. `MlService__BaseUrl` e
+`MlService__ApiKey` são configurados exclusivamente no servidor .NET.
+
+O Compose atual possui os profiles `frontend`, `ml` e `jobs`. O profile
+`frontend` sozinho não ativa o ML nem treina o primeiro modelo. Além disso,
+seu contexto padrão baixa a branch `main` do front-end, que não inclui esta
+alteração enquanto ela não for incorporada ao repositório remoto.
+
+Use o [roteiro de integração e override](integration/README.md) para construir
+esta cópia revisada do front-end, aplicar migrações/seed, treinar o ML e iniciar
+os serviços com endereços coerentes. Para o conjunto histórico de demonstração,
+use `asOf: "2026-10-26"` e mantenha API e ML na mesma base.
+
+A comunicação foi validada com o build de produção do Nuxt, API .NET 9,
+serviço ML e PostgreSQL em uma base descartável. O teste usa os fontes reais
+de autenticação e do adaptador, passa pelo proxy e confere os saldos,
+os dois movimentos correlacionados, a recusa e o bloqueio de decisão repetida.
+O patch complementar do backend preenche `transferId`/`occurredAt` no par do
+aceite. Evidências e diferenças do runtime estão no
+[relatório da integração](integration/INTEGRATION_RESULT.json) e no guia abaixo.
+
+### Material de revisão
+
+- [Tasks com exemplos, critérios de aceite e dependências](docs/ML_TASKS.md).
+- [Guia de revisão, configuração, exemplos HTTP e limites conhecidos](docs/ML_REVIEW.md).
+- [Composição e teste HTTP de integração com o backend atual](integration/README.md).
+- [Evidência da execução real e versões testadas](integration/INTEGRATION_RESULT.json).
+
+A listagem está sujeita ao limite de 500 sugestões da API. Nomes de farmácias,
+histórico paginado de execuções e recuperação idempotente de operações ainda
+dependem de evolução do backend. A versão atual retorna movimentações
+paginadas com `occurredAt` e `transferId`; o patch complementar do backend
+preenche um vínculo comum para os dois movimentos gerados pelo aceite de ML.
+O front também aceita o array do snapshot antigo e usa “—” para datas ausentes.

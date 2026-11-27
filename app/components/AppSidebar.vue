@@ -119,11 +119,11 @@
       </transition>
     </header>
 
-    <!-- Desktop Layout -->
-    <div class="hidden lg:flex">
+    <!-- One content slot for both breakpoints: CSS only hides the desktop sidebar. -->
+    <div class="lg:flex">
       <!-- Sidebar -->
       <aside
-        class="w-64 bg-white border-r border-gray-200 min-h-screen sticky top-0"
+        class="hidden lg:block w-64 shrink-0 bg-white border-r border-gray-200 min-h-screen sticky top-0"
       >
         <div class="flex flex-col h-full">
           <!-- Logo Area -->
@@ -217,15 +217,10 @@
       </aside>
 
       <!-- Main Content -->
-      <main class="flex-1 min-w-0">
+      <main class="flex-1 min-w-0 min-h-[calc(100vh-60px)] lg:min-h-0">
         <slot />
       </main>
     </div>
-
-    <!-- Mobile Content -->
-    <main class="lg:hidden min-h-[calc(100vh-60px)]">
-      <slot />
-    </main>
 
     <UModal
       v-if="showLogoutModal"
@@ -290,6 +285,12 @@ const menuItems = [
     icon: "i-heroicons-arrows-right-left",
     to: "/movements",
     activeIcon: "i-heroicons-arrows-right-left-solid",
+  },
+  {
+    label: "Remanejamento ML",
+    icon: "i-heroicons-sparkles",
+    to: "/redistribution",
+    activeIcon: "i-heroicons-sparkles-solid",
   },
   {
     label: "Alertas",

@@ -4,6 +4,18 @@ import healthUnitsData from '~/mocks/stock/healthUnits.json'
 import movementsData from '~/mocks/stock/stockMovements.json'
 import alertsData from '~/mocks/stock/expirationAlerts.json'
 import { getApiErrorMessage } from '~/utils/errors'
+import {
+  normalizeMovementType,
+  normalizeStockMovements,
+  type ApiMovement,
+  type StockMovementType as MovementType,
+  type StockMovementRecord as StockMovement
+} from '~/utils/stockMovements'
+
+export type {
+  StockMovementType as MovementType,
+  StockMovementRecord as StockMovement
+} from '~/utils/stockMovements'
 
 export type BatchStatus = 'available' | 'low_stock' | 'expiring_soon' | 'critical'
 
@@ -36,19 +48,6 @@ export interface HealthUnit {
   zipCode: string
   zone: string
   cnes: string
-}
-
-export type MovementType = 'Entry' | 'Exit' | 'TransferIn' | 'TransferOut' | 'Loss'
-
-export interface StockMovement {
-  id: string
-  stockId: string
-  batchId: string
-  medicineId: string
-  type: MovementType
-  quantity: number
-  occurredAt: string
-  transferId?: string | null
 }
 
 export interface MovementInput {
@@ -122,17 +121,6 @@ interface ApiStock {
   quantity: number
 }
 
-interface ApiMovement {
-  id: string
-  stockId: string
-  batchId: string
-  medicineId: string
-  type: MovementType | number | string
-  quantity: number
-  occurredAt?: string
-  transferId?: string | null
-}
-
 interface ApiAlert {
   id: string
   medicineId: string
@@ -178,22 +166,6 @@ export function deriveBatchStatus(batch: Pick<Batch, 'quantity' | 'expirationDat
   return 'available'
 }
 
-const MOVEMENT_TYPE_BY_VALUE: Record<number, MovementType> = {
-  0: 'Entry',
-  1: 'Exit',
-  2: 'TransferIn',
-  3: 'TransferOut',
-  4: 'Loss'
-}
-
-const MOVEMENT_TYPE_NAMES: MovementType[] = [
-  'Entry',
-  'Exit',
-  'TransferIn',
-  'TransferOut',
-  'Loss'
-]
-
 const MOVEMENT_TYPE_LABELS: Record<MovementType, string> = {
   Entry: 'Entrada',
   Exit: 'Saída',
@@ -218,48 +190,6 @@ export function movementTypeColor(
 
 export function isIncomingMovement(type: MovementType): boolean {
   return type === 'Entry' || type === 'TransferIn'
-}
-
-// Converts the backend enum (numeric in JSON) to the local type name.
-function normalizeMovementType(type: ApiMovement['type']): MovementType | null {
-  if (typeof type === 'number') {
-    return MOVEMENT_TYPE_BY_VALUE[type] ?? null
-  }
-
-  if (typeof type === 'string') {
-    const numeric = Number(type)
-    if (!Number.isNaN(numeric)) {
-      return MOVEMENT_TYPE_BY_VALUE[numeric] ?? null
-    }
-
-    const name = MOVEMENT_TYPE_NAMES.find(
-      item => item.toLowerCase() === type.toLowerCase()
-    )
-
-    return name ?? null
-  }
-
-  return null
-}
-
-function toMovements(list: ApiMovement[]): StockMovement[] {
-  return list.flatMap(movement => {
-    const type = normalizeMovementType(movement.type)
-    if (!type) return []
-
-    return [
-      {
-        id: movement.id,
-        stockId: movement.stockId,
-        batchId: movement.batchId,
-        medicineId: movement.medicineId,
-        type,
-        quantity: movement.quantity,
-        occurredAt: movement.occurredAt || new Date().toISOString(),
-        transferId: movement.transferId ?? null
-      }
-    ]
-  })
 }
 
 function toMockBatch(raw: any): Batch {
@@ -311,7 +241,7 @@ export function useStock() {
     useMocks ? healthUnitsData.healthUnits.map(unit => ({ ...unit })) : []
   )
   const movements = useState<StockMovement[]>('stock_movements', () =>
-    useMocks ? toMovements(movementsData.movements as ApiMovement[]) : []
+    useMocks ? normalizeStockMovements(movementsData.movements as ApiMovement[]) : []
   )
   const stocks = useState<Stock[]>('stock_stocks', () => [])
   const alerts = useState<ExpirationAlert[]>('stock_alerts', () =>
@@ -410,15 +340,15 @@ export function useStock() {
             api<ApiBatch[]>('/api/batches'),
             api<HealthUnit[]>('/api/healthUnits'),
             api<ApiStock[]>('/api/stocks'),
-            // The backend returns PagedResult; pageSize 200 covers the local views.
-            api<PagedResult<ApiMovement>>('/api/stockMovements?page=1&pageSize=200'),
+            // The current backend paginates; preserve support for the original API array.
+            api<ApiMovement[] | PagedResult<ApiMovement>>('/api/stockMovements?page=1&pageSize=200'),
             api<ApiAlert[]>('/api/expirationAlerts')
           ])
 
         medicines.value = medicineList
         healthUnits.value = unitList
         stocks.value = stockList
-        movements.value = toMovements(movementPage.items ?? [])
+        movements.value = normalizeStockMovements(movementPage)
         alerts.value = alertList
         batches.value = batchList.map(batch => toApiBatch(batch, stockList))
       }
@@ -774,7 +704,8 @@ export function useStock() {
       medicineId: movement.medicineId,
       type: normalizeMovementType(movement.type) ?? data.type,
       quantity: movement.quantity ?? data.quantity,
-      occurredAt: movement.occurredAt || occurredAt,
+      // A submitted date is not proof that this API version persisted it.
+      occurredAt: movement.occurredAt || '',
       transferId: movement.transferId ?? null
     }
 

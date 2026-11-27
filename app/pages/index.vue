@@ -634,10 +634,12 @@ const lowStockCount = computed(() =>
 
 const recentMovements = computed<DashboardMovement[]>(() => {
   return [...movements.value]
-    .sort(
-      (a, b) =>
-        new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime()
-    )
+    .sort((a, b) => {
+      // Older API versions omit event dates; keep these after dated movements.
+      const dateA = Date.parse(a.occurredAt)
+      const dateB = Date.parse(b.occurredAt)
+      return (Number.isNaN(dateB) ? 0 : dateB) - (Number.isNaN(dateA) ? 0 : dateA)
+    })
     .slice(0, 5)
     .map(movement => {
       const enriched = getBatchWithMedicine(movement.batchId)
@@ -714,7 +716,11 @@ function isExpiringSoon(expirationDate: string) {
 }
 
 function formatDate(date: string) {
-  return new Date(date).toLocaleDateString('pt-BR', {
+  if (!date) return '—'
+  const parsed = new Date(date)
+  if (Number.isNaN(parsed.getTime())) return '—'
+
+  return parsed.toLocaleDateString('pt-BR', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric'

@@ -1,0 +1,324 @@
+{
+  "backend_base_commit": "524a48239a0c9c3060da781a532610c293a4c11a",
+  "frontend_base_commit": "b51e9ca0aed89a4c5758dfcf8f7eb1af023e633c",
+  "postgres_version": "17.12 (Debian 17.12-0+deb13u1)",
+  "dotnet_sdk": "9.0.321",
+  "model": {
+    "model_version": "20261126T203020Z-eefa5b2c",
+    "serving_tier": "lgbm",
+    "n_series": 264,
+    "n_weeks": 156,
+    "last_train_week": "2026-10-19",
+    "promotion": {
+      "promoted": true,
+      "best_baseline": "tsb",
+      "baseline_wape": 0.2596648835041664,
+      "lgbm_wape": 0.24932954643095684,
+      "relative_gain": 0.03980259838656126,
+      "lgbm_bias": -0.0006052621166800386
+    }
+  },
+  "ml_read_only_role_verified": true,
+  "seed_data_before_latest_run": {
+    "medicines": 30,
+    "stocks": 12127,
+    "movements": 183413
+  },
+  "compose_readiness_probes_executed": [
+    "ml /v1/model authenticated",
+    "Nuxt /login=200, proxied protected API=401"
+  ],
+  "compose_containers_executed": false,
+  "compose_postgres_version": "16",
+  "http": {
+    "checkedAt": "2026-11-26T20:35:06.493Z",
+    "frontendOrigin": "http://127.0.0.1:3000",
+    "mode": "real-http-disposable-database",
+    "clientCode": [
+      "useAuth",
+      "useApi",
+      "createRedistributionService"
+    ],
+    "role": "Operator",
+    "jwtRole": "Operator",
+    "modelVersion": "20261126T203020Z-eefa5b2c",
+    "servingTier": "lgbm",
+    "asOf": "2026-10-26",
+    "runId": "3e91d22f-21a2-4a0b-a249-b0ddfe0108b4",
+    "suggestionCount": 9,
+    "acceptedSuggestionId": "87aea777-9a83-4253-97d9-c618c403fc0d",
+    "rejectedSuggestionId": "d48e22cb-a833-4ac6-a0cb-b79c049092e2",
+    "transferId": "47586b34-a88e-4491-9210-322218455387",
+    "quantityTransferred": 26,
+    "stockEvidence": {
+      "medicineId": "067d65ff-efbf-4b32-8ad2-64097c125b96",
+      "medicineName": "Hidroclorotiazida",
+      "batchId": "8f93790f-0b93-4ce3-825d-b2032a6d721b",
+      "batchNumber": "L2608-3838",
+      "origin": {
+        "locationKind": 1,
+        "locationId": "db46d667-5c02-440c-be41-7fd22673714b",
+        "locationName": "UBS Centro (mock)",
+        "stockId": "6dd38cdd-8bb3-48cf-b187-e490c6c312ea",
+        "quantityBefore": 229,
+        "quantityAfter": 203,
+        "stockQuantityBefore": 229,
+        "stockQuantityAfter": 203
+      },
+      "destination": {
+        "locationKind": 0,
+        "locationId": "59b9b32b-bd65-47f4-a033-6881165142d3",
+        "locationName": null,
+        "stockId": "44099a66-871f-4a3c-a904-31a3d8e04562",
+        "quantityBefore": 0,
+        "quantityAfter": 26,
+        "stockQuantityBefore": 0,
+        "stockQuantityAfter": 26
+      },
+      "movements": [
+        {
+          "id": "2fe84025-1b0c-41c5-afed-376a9de58cc3",
+          "stockId": "6dd38cdd-8bb3-48cf-b187-e490c6c312ea",
+          "type": 3,
+          "quantity": 26,
+          "occurredAt": "2026-11-26T20:35:06.21438Z",
+          "transferId": "47586b34-a88e-4491-9210-322218455387"
+        },
+        {
+          "id": "2e2277c5-c712-4b20-bd72-a141d0cc3b15",
+          "stockId": "44099a66-871f-4a3c-a904-31a3d8e04562",
+          "type": 2,
+          "quantity": 26,
+          "occurredAt": "2026-11-26T20:35:06.21438Z",
+          "transferId": "47586b34-a88e-4491-9210-322218455387"
+        }
+      ],
+      "otherStocksUnchanged": true
+    },
+    "checks": [
+      "Origem Nuxt em modo real e proxy de mesma origem",
+      "GET sem JWT retorna 401 através do proxy",
+      "Login real, perfil igual ao JWT e consulta do usuário pelo useAuth; token reutilizado pelo useApi",
+      "GET modelo, sugestões e catálogos pelo serviço do frontend",
+      "POST geração devolve execução e sugestões da inferência real",
+      "Execução persistida e filtro status=0/runId confirmados",
+      "Aceite debita origem, credita destino e vincula TransferOut + TransferIn aos dois estoques, sem outros débitos ou créditos",
+      "Par de movimentações correlacionado por transferId e occurredAt comuns",
+      "Segundo aceite retorna 409 sem outro débito ou novos movimentos",
+      "Recusa persiste motivo sem alterar estoque; leituras refletem ambas decisões",
+      "JWT inválido retorna 401 e useApi limpa sessão e solicita login"
+    ],
+    "http": [
+      {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/users/email/operator%40integration.test",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/redistribution/model",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/medicines",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/redistribution/suggestions",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/healthUnits",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/batches",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/api/redistribution/runs",
+        "status": 201
+      },
+      {
+        "method": "GET",
+        "path": "/api/redistribution/runs/3e91d22f-21a2-4a0b-a249-b0ddfe0108b4",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/redistribution/suggestions",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/stocks",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/stockMovements",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/api/redistribution/suggestions/87aea777-9a83-4253-97d9-c618c403fc0d/accept",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/stocks",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/stockMovements",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/api/redistribution/suggestions/87aea777-9a83-4253-97d9-c618c403fc0d/accept",
+        "status": 409
+      },
+      {
+        "method": "GET",
+        "path": "/api/stocks",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/stockMovements",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/api/redistribution/suggestions/d48e22cb-a833-4ac6-a0cb-b79c049092e2/reject",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/stocks",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/stockMovements",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/redistribution/suggestions",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/redistribution/suggestions",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/redistribution/runs/3e91d22f-21a2-4a0b-a249-b0ddfe0108b4",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/redistribution/suggestions",
+        "status": 401
+      }
+    ],
+    "limitations": [
+      "Não é teste visual/browser.",
+      "A base é descartável e os dados de estoque são sintéticos."
+    ]
+  },
+  "sql_decisions_current_run": [
+    {
+      "status": "Accepted",
+      "count": 1
+    },
+    {
+      "status": "Pending",
+      "count": 7
+    },
+    {
+      "status": "Rejected",
+      "count": 1
+    }
+  ],
+  "sql_decisions": [
+    {
+      "status": "Accepted",
+      "count": 2
+    },
+    {
+      "status": "Pending",
+      "count": 7
+    },
+    {
+      "status": "Rejected",
+      "count": 2
+    },
+    {
+      "status": "Superseded",
+      "count": 8
+    }
+  ],
+  "node_version": "v24.22.3",
+  "python_version": "3.12.14",
+  "initial_seed_counts": {
+    "medicines": 30,
+    "stocks": 12126,
+    "movements": 183411
+  },
+  "previous_successful_run": {
+    "checkedAt": "2026-11-26T20:32:37.566Z",
+    "runId": "d150ffbe-d6d5-476f-ace5-0dc3d49c6f85",
+    "suggestionCount": 10,
+    "quantityTransferred": 91,
+    "transferId": "2ffb4905-c424-41fd-8549-0a4201acb74d",
+    "note": "First HTTP execution passed; the latest execution adds stockId/delta/other-stock and JWT-role assertions against the same disposable database."
+  },
+  "verification_summary": {
+    "frontend_tests": {
+      "passed": 78,
+      "suites": 13,
+      "failed": 0
+    },
+    "frontend_typecheck": "passed",
+    "frontend_production_build": "passed",
+    "backend_release_build": {
+      "result": "passed",
+      "errors": 0,
+      "warnings": 0
+    },
+    "ml_api_and_sql_contract_tests": {
+      "passed": 9,
+      "failed": 0
+    },
+    "http_integration": {
+      "passed_checks": 11,
+      "recorded_responses": 25
+    },
+    "compose_yaml_and_probe_syntax": "passed",
+    "compose_probes_against_running_services": "passed",
+    "docker_compose_execution": "not executed; Docker unavailable",
+    "visual_browser_review": "not executed; preview unavailable"
+  },
+  "scope_notes": [
+    "Runtime with actual Nuxt production server, ASP.NET API, ML service and PostgreSQL, using synthetic data in a disposable local database.",
+    "The Node HTTP client imports actual frontend useAuth, useApi and redistribution service; only Nuxt state/cookie/router context is stubbed.",
+    "The latest execution reused the database after the first accepted transfer, so the initial and latest stock/movement counts differ.",
+    "SQL decisions_current_run is scoped to the latest run; sql_decisions covers both executions, including superseded pending suggestions.",
+    "PostgreSQL runtime was 17.12; the repository Compose declares PostgreSQL 16.",
+    "The frontend and backend base commits require the local patches delivered with this report; no remote commit was published."
+  ]
+}

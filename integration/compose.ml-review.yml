@@ -1,0 +1,54 @@
+# Merge with the backend's docker-compose.yml. Use an absolute local checkout
+# containing this feature; never silently build upstream main without the change.
+services:
+  frontend:
+    build:
+      context: ${FRONTEND_CONTEXT:?defina o caminho absoluto do checkout frontend com a feature ML}
+    environment:
+      NUXT_PUBLIC_USE_MOCKS: "false"
+      NUXT_PUBLIC_API_BASE_URL: /
+      NUXT_API_BASE_URL: http://api:8080
+      NUXT_API_PROXY_TARGET: http://api:8080
+    depends_on:
+      api: { condition: service_started }
+      ml: { condition: service_healthy }
+    # A running container can still be bootstrapping users or starting Nitro.
+    # Require both the page and the backend's JWT boundary through the proxy.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          Promise.all([
+            fetch('http://127.0.0.1:3000/login', { signal: AbortSignal.timeout(5000) }),
+            fetch('http://127.0.0.1:3000/api/redistribution/suggestions?take=1', { signal: AbortSignal.timeout(5000) })
+          ]).then(([page, api]) => {
+            process.exit(page.status === 200 && api.status === 401 ? 0 : 1);
+          }).catch(() => process.exit(1));
+      interval: 5s
+      timeout: 7s
+      retries: 24
+      start_period: 15s
+
+  api:
+    depends_on:
+      ml: { condition: service_healthy }
+
+  ml:
+    # /health alone returns 200 even before a model exists. This authenticated
+    # probe requires the serving bundle to load successfully after training.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import json, os, urllib.request;
+          req = urllib.request.Request('http://127.0.0.1:8000/v1/model', headers={'X-Api-Key': os.environ['ML_API_KEY']});
+          data = json.load(urllib.request.urlopen(req, timeout=10));
+          assert data.get('model_version') and data.get('n_series', 0) > 0
+      interval: 10s
+      timeout: 12s
+      retries: 12
+      start_period: 30s
